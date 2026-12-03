@@ -180,455 +180,172 @@ const manualImages = {
   }
 };
 
-let selectedYear = 2025;
-let minutesChart;
-const imageCache = new Map();
 
-const formatNumber = (value) => new Intl.NumberFormat("da-DK").format(value);
+archiveData.unshift({
+ year:2026,minutes:44557,podcastMinutes:23348,topArtist:"Phlake",topSong:"i think i'm addicted",topGenre:"Dansk pop",topPodcast:"Støt Mediano",
+ topArtists:["Phlake","Zara Larsson","oskar med k","Fred again..","Mike Posner"],
+ songs:[{rank:1,title:"i think i'm addicted",artist:"oskar med k, Haley Joelle",detail:"85 afspilninger · første gang i januar"},{rank:2,title:"Release Me",artist:"oskar med k",detail:"8 dage i træk"},{rank:3,title:"Blue Moon",artist:"Zara Larsson",detail:"31 afspilninger i opdagelsesmåneden"},{rank:4,title:"Midnight Sun",artist:"Zara Larsson"},{rank:5,title:"Kom Tilbage, Augusta",artist:"Viola, MGP"}],
+ albums:[["feel","oskar med k"],["Midnight Sun","Zara Larsson"],["Phine","Phlake"],["Space Sicks Basics","Wads"],["The Illegal Download Of Your Soul","Phlake, Mercedes the Virus"]],
+ genres:["Dansk pop","Stutter House","Cool jazz","Tropical house","Elektropop"],
+ podcasts:["Støt Mediano","Mediano","Sig det' løgn","Klubhuset Podcast","Langt fra løgnen"],
+ playlists:["Chill","blandet ukendt","Tropical/Deep House","Phlake","Zara Larsson Setlist 2026…"],
+ listeningAge:27,listenerPercent:5,moreListeners:952000000,genreCount:222,songCount:1676,newArtists:186,playlistCount:28,soundStatus:"Single",
+ fans:[["oskar med k","0,5 %","66.180 (delt)"],["Fred again..","0,7 %","538.314 (delt)"],["Mike Posner","0,05 %","18.701"]],
+ podcastFan:{minutes:7540,percent:22}
+});
+const getYear=y=>archiveData.find(d=>d.year===y);
+Object.assign(getYear(2025),{listeningAge:26});
+Object.assign(getYear(2024),{topGenre:null,podcastTopic:"Sport",podcastTopicPercent:4,podcasts:["Mediano","Støt Mediano","Q&CO på B.T.","Godnathistorier For Børn - Bamsen Geo","Third Ear"],fans:[["Phlake","0,05 %",null,"4.350 minutter · 8 dage i træk"]],topSongDetail:"95 afspilninger · første gang 9. februar · top 0,001 % globalt"});
+getYear(2019).songs[1].artist="Octavian, Theophilus London";
+getYear(2019).songs[1].title="Feel It (feat. Theophilus London)";
+getYear(2019).topArtists[1]="Octavian";
+getYear(2021).songs[1].title="Lidt til Lægterne (Kå Så Danmark)";
+const verifiedRankYears=new Set([2026,2025,2024,2022,2021]);
+const history=[
+ [2025,"Wads","201 afspilninger","Året hvor du begyndte at lytte til Wads.","artist","Wads",""],
+ [2024,"The Illegal Download Of Your Soul","369 afspilninger","Et af dine favoritalbum; du lytter stadig til Aliens Need Love Too.","album","The Illegal Download Of Your Soul","Phlake, Mercedes the Virus"],
+ [2023,"Phlake","5.488 minutter","Dit største år med Phlake til dato.","artist","Phlake",""],
+ [2022,"hjem fra fabrikken","135 minutter","Dit største år med sangen.","track","hjem fra fabrikken","andreas odbjerg"],
+ [2021,"T.I.D.O.Y.S. (Remixes)","62 afspilninger","Soundtracket til dit 2021.","album","T.I.D.O.Y.S. (Remixes)","Phlake, Mercedes the Virus"],
+ [2020,"Khalid","812 minutter","Dit største år med Khalid; 55 afspilninger af Know Your Worth.","artist","Khalid",""],
+ [2019,"Nothing Is Wrong","217 minutter","Mike Posner · 173 afspilninger siden da (opgjort i 2026).","track","Nothing Is Wrong","Mike Posner"],
+ [2018,"Scorpion","574 minutter","Drake · 933 afspilninger siden da (opgjort i 2026).","album","Scorpion","Drake"],
+ [2017,"Kygo","1.197 minutter","Dit største år med Kygo til dato.","artist","Kygo",""]
+];
+const cdn="https://image-cdn-fa.spotifycdn.com/image/";
+Object.assign(manualImages.artists,{"oskar med k":cdn+"ab6761610000f1785b20497e2d4858ba2d565f3a","fred again..":"https://image-cdn-ak.spotifycdn.com/image/ab6761610000f17868935b1f2ab5f3c2cb8c181a","zara larsson":cdn+"ab6761610000f178d519a7e349541cba8f85e965"});
+Object.assign(manualImages.covers,{"i think i'm addicted":cdn+"ab67616d00001e021763a79480ed5e9004d6c60c","release me":cdn+"ab67616d00001e02ae538393567cd07302b40590","blue moon":cdn+"ab67616d00001e0293872dded9b6fe861ac52752","midnight sun":cdn+"ab67616d00001e0293872dded9b6fe861ac52752"});
+const albumImages={"feel":manualImages.covers["release me"],"midnight sun":manualImages.covers["midnight sun"],"phine":manualImages.covers["2min (feat. vera)"]};
 
-function normalize(value) {
-  return String(value || "").toLowerCase().trim();
+let selectedYear=archiveData[0].year, tab="overview", category="Kunstnere", compareFrom=2025,compareTo=2026;
+const $=id=>document.getElementById(id);
+const fmt=n=>n==null?"Ikke oplyst":Number(n).toLocaleString("da-DK");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[’‘]/g,"'").trim();
+const initials=s=>String(s).split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase();
+const cache=new Map();
+const categories=["Kunstnere","Sange","Album","Genrer","Podcasts","Playlister"];
+const views=[["overview","Overblik"],["lists","Toplister"],["development","Udvikling"],["history","Musikhistorie"],["fans","Fanstatistik"]];
+function art(type,title,artist=""){
+ if(!["artist","track","album","podcast"].includes(type))return '<div class="cover placeholder" aria-hidden="true">♫</div>';
+ return '<div class="'+(type==="artist"?"avatar":"cover")+' artwork" data-kind="'+esc(type)+'" data-title="'+esc(title)+'" data-artist="'+esc(artist)+'" aria-label="'+esc(title)+'">'+esc(initials(title))+'</div>';
 }
-
-function getInitials(value) {
-  return String(value || "?")
-    .split(/[ ,.&:()"/-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
-}
-
-function getPrimaryArtist(artistText) {
-  return String(artistText || "").split(",")[0].trim();
-}
-
-function getSelectedData() {
-  if (selectedYear === "all") return archiveData[0];
-  return archiveData.find((item) => item.year === Number(selectedYear)) || archiveData[0];
-}
-
-function getManualImage(type, key) {
-  return manualImages[type][normalize(key)] || "";
-}
-
-async function searchArtwork(type, title, artist = "") {
-  const cacheKey = `${type}:${normalize(title)}:${normalize(artist)}`;
-
-  if (imageCache.has(cacheKey)) return imageCache.get(cacheKey);
-
-  const manual =
-    type === "artist"
-      ? getManualImage("artists", title)
-      : getManualImage("covers", title);
-
-  if (manual) {
-    imageCache.set(cacheKey, manual);
-    return manual;
+async function lookup(type,title,artist){
+ const term=type==="artist"?title:title+" "+artist;
+ const entity={artist:"musicArtist",track:"song",album:"album",podcast:"podcast"}[type];
+ const key=type+":"+norm(term);
+ if(cache.has(key))return cache.get(key);
+ const promise=(async()=>{
+  if(type==="artist"){
+   try{
+    const url="https://da.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(title)+"&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=240&format=json&origin=*";
+    const j=await (await fetch(url)).json();
+    const p=Object.values(j.query?.pages||{}).find(p=>norm(p.title).replace(/\s+\([^)]*\)$/,"")===norm(title));
+    if(p?.thumbnail?.source)return p.thumbnail.source;
+   }catch{}
+   return "";
   }
-
-  const term = type === "artist" ? title : `${title} ${artist}`;
-  const entity = type === "artist" ? "musicArtist" : "song";
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=${entity}&limit=1`;
-
-  try {
-    const response = await fetch(url);
-    const data = await response.json();
-
-    let image = "";
-
-    if (data.results && data.results[0]) {
-      image =
-        data.results[0].artworkUrl100 ||
-        data.results[0].artworkUrl60 ||
-        "";
-    }
-
-    if (image) {
-      image = image.replace("100x100bb", "300x300bb");
-    }
-
-    imageCache.set(cacheKey, image);
-    return image;
-  } catch {
-    imageCache.set(cacheKey, "");
-    return "";
+  for(const country of ["DK","US"]){
+   try{
+    const j=await (await fetch("https://itunes.apple.com/search?term="+encodeURIComponent(term)+"&country="+country+"&entity="+entity+"&limit=12")).json();
+    const match=j.results?.find(r=>{
+     const name=type==="track"?r.trackName:r.collectionName||r.trackName;
+     const a=norm(r.artistName),primary=norm(artist.split(",")[0]);
+     const titleMatch=norm(name)===norm(title)||norm(name).replace(/\s*-\s*single$/,"")===norm(title);
+     return titleMatch&&(!primary||a.includes(primary)||primary.includes(a))&&r.artworkUrl100;
+    });
+    if(match)return match.artworkUrl100;
+   }catch{}
   }
+  return "";
+ })();
+ cache.set(key,promise);return promise;
 }
-
-function imageBox(className, label, type, title, artist = "") {
-  const id = `${type}-${Math.random().toString(36).slice(2)}`;
-
-  setTimeout(async () => {
-    const element = document.getElementById(id);
-    if (!element) return;
-
-    const src = await searchArtwork(type, title, artist);
-    if (!src) return;
-
-    element.innerHTML = `<img src="${src}" alt="${label}" loading="lazy" />`;
-  }, 0);
-
-  return `<div id="${id}" class="${className}" title="${label}">${getInitials(label)}</div>`;
+function hydrate(){
+ document.querySelectorAll(".artwork:not([data-loaded])").forEach(async el=>{
+  el.dataset.loaded="1";const {kind,title,artist}=el.dataset;
+  const manual=kind==="artist"?manualImages.artists[norm(title)]:kind==="album"?albumImages[norm(title)]:kind==="track"?manualImages.covers[norm(title)]:null;
+  const show=src=>new Promise(resolve=>{if(!src){resolve(false);return;}const im=new Image();im.alt="";im.referrerPolicy="no-referrer";im.onload=()=>{if(el.isConnected)el.replaceChildren(im);resolve(true)};im.onerror=()=>resolve(false);im.src=src;});
+  if(!(await show(manual))&&el.isConnected)await show(await lookup(kind,title,artist));
+ });
 }
-
-function updateOverview() {
-  const item = getSelectedData();
-
-  document.getElementById("currentYear").textContent = item.year;
-  document.getElementById("metricArtist").textContent = item.topArtist || "Ikke oplyst";
-  document.getElementById("metricSong").textContent = item.topSong || "Ikke oplyst";
-  document.getElementById("metricGenre").textContent = item.topGenre || "Ikke oplyst";
-  document.getElementById("metricMinutes").textContent =
-    typeof item.minutes === "number" ? formatNumber(item.minutes) : "Ikke oplyst";
-
-  document.getElementById("artistTitle").textContent = item.year;
-  document.getElementById("songTitle").textContent = item.year;
+function heading(t,sub=""){return '<div class="page-heading"><h2>'+esc(t)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>'}
+function metric(label,value,sub=""){return '<div class="metric-card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'}
+function listRow(i,title,artist="",kind="plain",detail="",ranked=true){
+ return '<div class="rank-row"'+(detail?' title="'+esc(detail)+'"':'')+'><div class="rank">'+(ranked?"#"+i:"•")+'</div>'+art(kind,title,artist)+'<div class="rank-text"><div class="item-title">'+esc(title)+'</div>'+(artist?'<div class="item-subtitle">'+esc(artist)+'</div>':'')+(detail?'<div class="detail">'+esc(detail)+'</div>':'')+'</div></div>';
 }
-
-function renderTopArtists() {
-  const item = getSelectedData();
-
-  document.getElementById("artistList").innerHTML = item.topArtists.slice(0, 5).map((artist, index) => `
-    <div class="rank-row">
-      <div class="rank">${index + 1}</div>
-      ${imageBox("avatar", artist, "artist", artist)}
-      <div>
-        <div class="item-title">${artist}</div>
-        <div class="item-subtitle">${item.year}</div>
-      </div>
-      <div class="year-pill">${item.year}</div>
-    </div>
-  `).join("");
+function rankData(d,c){
+ if(c==="Kunstnere")return d.topArtists.map(a=>[a,"","artist",d.fans?.find(f=>f[0]===a)?.slice(1,3).filter(Boolean).join(" · ")||""]);
+ if(c==="Sange")return d.songs.map(s=>[s.title,s.artist,"track",s.detail||(s.rank===1?d.topSongDetail:"")||""]);
+ if(c==="Album")return (d.albums||[]).map(a=>[a[0],a[1],"album",""]);
+ if(c==="Genrer")return (d.genres||(d.topGenre?[d.topGenre]:[])).map(a=>[a,"","plain",""]);
+ if(c==="Podcasts")return (d.podcasts||(d.topPodcast?[d.topPodcast]:[])).map(a=>[a,"","podcast",a===d.topPodcast&&d.podcastFan?fmt(d.podcastFan.minutes)+" minutter · top "+d.podcastFan.percent+" %":""]);
+ return (d.playlists||[]).map(a=>[a,"","plain",""]);
 }
-
-function renderTopSongs() {
-  const item = getSelectedData();
-
-  document.getElementById("songList").innerHTML = item.songs.slice(0, 5).map((song) => `
-    <div class="rank-row">
-      <div class="rank">${song.rank}</div>
-      ${imageBox("cover", song.title, "track", song.title, song.artist)}
-      <div>
-        <div class="item-title">${song.title}</div>
-        <div class="item-subtitle">${song.artist}</div>
-      </div>
-      <div class="minutes-pill"></div>
-    </div>
-  `).join("");
+function listPanel(d,c){
+ const unverified=c==="Kunstnere"&&!verifiedRankYears.has(d.year);
+ const rows=rankData(d,c);
+ return '<article class="panel"><div class="panel-title-row"><div><p class="section-label">'+esc(unverified?"Kunstnere fra favoritsangene · ikke officiel rangliste":c)+'</p><h3>'+esc(d.year)+'</h3></div></div><div class="rank-list">'+(rows.length?rows.slice(0,5).map((r,i)=>listRow(i+1,...r,!unverified)).join(""):'<p class="muted">Ingen oplysninger for dette år.</p>')+'</div></article>';
 }
-
-function renderYearCards() {
-  document.getElementById("yearCards").innerHTML = archiveData.map((item) => `
-    <article class="year-card ${Number(selectedYear) === item.year ? "selected" : ""}" data-year="${item.year}">
-      <div class="year-card-top">
-        <div>
-          <p class="section-label">${item.minutes ? "Wrapped" : "Top songs"}</p>
-          <div class="year-card-year">${item.year}</div>
-        </div>
-        <div class="year-card-meta">
-          <span>${item.topArtist || "Ikke oplyst"}</span>
-          <span>${item.topGenre || "Favoritsange-data"}</span>
-          <span>${item.minutes ? `${formatNumber(item.minutes)} min` : "Minutter ikke oplyst"}</span>
-        </div>
-      </div>
-
-      <div class="year-card-bottom">
-        <div class="year-mini-row">
-          <span>Sang</span>
-          <strong>${item.topSong || "Ikke oplyst"}</strong>
-        </div>
-        <div class="year-mini-row">
-          <span>Genre</span>
-          <strong>${item.topGenre || "Ikke oplyst"}</strong>
-        </div>
-        <div class="year-mini-row">
-          <span>Podcast</span>
-          <strong>${item.topPodcast || "Ikke oplyst"}</strong>
-        </div>
-      </div>
-    </article>
-  `).join("");
-
-  document.querySelectorAll(".year-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      selectedYear = Number(card.dataset.year);
-      setActiveYearButton();
-      renderAll();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
+function overview(d){
+ let out=heading("Wrapped "+d.year, d.minutes==null?"Favoritsange fra årets playliste":"Årets dokumenterede lyttevaner");
+ out+='<div class="metric-grid overview-metrics">'+metric("Topkunstner",verifiedRankYears.has(d.year)?d.topArtist:"Ikke dokumenteret")+metric("Topsang",d.topSong)+metric("Musikgenre",d.topGenre||"Ikke oplyst")+metric("Samlet lyttetid",fmt(d.minutes),d.listenerPercent?"Top "+d.listenerPercent+" % globalt":"Spotify")+'</div>';
+ if(d.year===2026)out+='<div class="metric-grid extra-metrics">'+metric("Sange",fmt(d.songCount))+metric("Genrer",fmt(d.genreCount))+metric("Nye kunstnere",fmt(d.newArtists))+metric("Playlister",fmt(d.playlistCount))+metric("Lytteralder",d.listeningAge+" år","26 år i 2025")+metric("Lydstatus",d.soundStatus)+metric("Podcastminutter",fmt(d.podcastMinutes))+metric("Lyttede mere end", "952 mio.","andre brugere")+'</div>';
+ else if(d.listeningAge||d.podcastMinutes)out+='<div class="metric-grid extra-metrics">'+(d.listeningAge?metric("Lytteralder",d.listeningAge+" år"):"")+(d.podcastMinutes?metric("Podcastminutter",fmt(d.podcastMinutes)):"")+(d.podcastTopic?metric("Podcastemne",d.podcastTopic,"Top "+d.podcastTopicPercent+" % globalt"):"")+'</div>';
+ out+='<div class="top-grid">'+listPanel(d,"Kunstnere")+listPanel(d,"Sange")+'</div>';
+ out+=heading("Årene i overblik","Vælg et år · nyeste først")+'<div class="year-strip">'+archiveData.map((a,i)=>'<button class="year-tile '+(a.year===d.year?"active":"")+'" data-year="'+a.year+'" style="--tile:'+["#22654b","#168b47","#176b85","#604a95","#963d72","#a65a25"][i%6]+'"><strong>'+a.year+'</strong><span>'+esc(a.topSong)+'</span><small>'+esc(verifiedRankYears.has(a.year)?a.topArtist:"Favoritsange")+'</small><small>'+ (a.minutes==null?"":fmt(a.minutes)+" min.")+'</small></button>').join("")+'</div>';
+ return out;
+}
+function lists(d){
+ return heading("Toplister · "+d.year,"Kun de tilgængelige oplysninger for det valgte år.")+'<div class="category-nav">'+categories.map(c=>'<button data-category="'+c+'" class="pill '+(c===category?"active":"")+'">'+c+'</button>').join("")+'</div>'+listPanel(d,category);
+}
+function occurrences(artist){
+ const map=new Map();
+ archiveData.forEach(d=>{
+  if(artist&&!verifiedRankYears.has(d.year))return;
+  (artist?d.topArtists:d.songs).forEach((a,i)=>{
+   const name=artist?a:a.title, k=norm(name)+(artist?"":"|"+norm(a.artist));
+   if(!map.has(k))map.set(k,{name,artist:artist?"":a.artist,years:[],ranks:[]});
+   const e=map.get(k);e.years.push(d.year);e.ranks.push(i+1);
   });
+ });return [...map.values()].filter(e=>e.years.length>1).sort((a,b)=>b.years.length-a.years.length||Math.min(...a.ranks)-Math.min(...b.ranks));
 }
-
-function getArtistRank(yearData, artistName) {
-  const primaryArtists = yearData.topArtists.map((artist) => normalize(getPrimaryArtist(artist)));
-  const rank = primaryArtists.indexOf(normalize(artistName)) + 1;
-  return rank || null;
+function compare(){
+ const a=getYear(compareFrom),b=getYear(compareTo);
+ const val=(x,y)=>x==null||y==null?"Ikke sammenligneligt":x===y?"Uændret":"Skift";
+ const card=(label,x,y,status)=>metric(label,status,String(x??"—")+" → "+String(y??"—"));
+ return '<article class="panel"><h3>Sammenlign to år</h3><div class="compare-controls">'+[["Fra",a,"from"],["Til",b,"to"]].map(([label,d,id])=>'<label>'+label+'<select id="'+id+'">'+archiveData.map(e=>'<option '+(e.year===d.year?"selected":"")+' value="'+e.year+'">'+e.year+'</option>').join("")+'</select></label>').join("")+'</div><div class="metric-grid extra-metrics">'+card("Topkunstner",verifiedRankYears.has(a.year)?a.topArtist:null,verifiedRankYears.has(b.year)?b.topArtist:null,val(verifiedRankYears.has(a.year)?a.topArtist:null,verifiedRankYears.has(b.year)?b.topArtist:null))+card("Topsang",a.topSong,b.topSong,val(a.topSong,b.topSong))+card("Musikgenre",a.topGenre,b.topGenre,val(a.topGenre,b.topGenre))+card("Spotify-minutter",fmt(a.minutes),fmt(b.minutes),"Kun kontekst")+'</div></article>';
 }
-
-function renderHeatmap() {
-  const artists = ["Phlake", "Mike Posner", "Stig Rossen", "Khalid", "Frank Ocean"];
-  const years = archiveData.map((item) => item.year);
-
-  const header = `
-    <div class="heatmap-row">
-      <div class="heatmap-head">År</div>
-      ${artists.map((artist) => `<div class="heatmap-head">${artist}</div>`).join("")}
-    </div>
-  `;
-
-  const rows = years.map((year) => {
-    const yearData = archiveData.find((item) => item.year === year);
-
-    return `
-      <div class="heatmap-row">
-        <div class="heatmap-year">${year}</div>
-        ${artists.map((artist) => {
-          const rank = getArtistRank(yearData, artist);
-
-          if (!rank) {
-            return `<div class="heatmap-cell empty">—</div>`;
-          }
-
-          const intensity = rank === 1 ? 0.95 : rank === 2 ? 0.72 : rank === 3 ? 0.55 : 0.38;
-          return `<div class="heatmap-cell" style="--intensity: ${intensity}">#${rank}</div>`;
-        }).join("")}
-      </div>
-    `;
-  }).join("");
-
-  document.getElementById("artistHeatmap").innerHTML = `<div class="heatmap-table">${header}${rows}</div>`;
+function development(){
+ const ar=occurrences(true);const names=[...new Set([...ar.map(a=>a.name),"Zara Larsson","Stig Rossen","oskar med k","Fred again.."])].slice(0,6);
+ const years=archiveData.filter(d=>d.minutes!=null);
+ let out=heading("Udvikling","På tværs af år · kun dokumenterede kunstnerrangeringer.");
+ out+='<article class="panel"><h3>Årets nr. 1</h3><div class="table-wrap"><table><thead><tr><th>År</th><th>Kunstner</th><th>Sang</th><th>Musikgenre</th></tr></thead><tbody>'+archiveData.map(d=>'<tr><th>'+d.year+'</th><td>'+esc(verifiedRankYears.has(d.year)?d.topArtist:"—")+'</td><td>'+esc(d.topSong)+'</td><td>'+esc(d.topGenre||"—")+'</td></tr>').join("")+'</tbody></table></div></article>';
+ out+='<article class="panel"><h3>Kunstner-heatmap</h3><div class="table-wrap"><table class="heat"><thead><tr><th>År</th>'+names.map(n=>'<th>'+esc(n)+'</th>').join("")+'</tr></thead><tbody>'+archiveData.map(d=>'<tr><th>'+d.year+'</th>'+names.map(n=>{const r=verifiedRankYears.has(d.year)?d.topArtists.indexOf(n)+1:0;return '<td><span class="heat-cell '+(r?"has-rank":"")+'" style="--level:'+(r?(6-r)/5:0)+'">'+(r?"#"+r:"—")+'</span></td>'}).join("")+'</tr>').join("")+'</tbody></table></div><p class="muted">— betyder ikke i dokumenteret top 5 eller manglende data.</p></article>';
+ out+='<div class="top-grid">'+[true,false].map(isArtist=>'<article class="panel"><h3>Gengangere · '+(isArtist?"kunstnere":"sange")+'</h3>'+occurrences(isArtist).slice(0,5).map((e,i)=>listRow(i+1,e.name,e.artist,isArtist?"artist":"track",e.years.join(" · "),false)).join("")+'</article>').join("")+'</div>';
+ out+=compare()+'<article class="panel"><h3>Samlet Spotify-lyttetid</h3><div class="bar-list">'+years.map(d=>'<div class="bar-row"><span>'+d.year+'</span><div class="bar-track"><div style="width:'+100*d.minutes/Math.max(...years.map(a=>a.minutes))+'%"></div></div><strong>'+fmt(d.minutes)+'</strong></div>').join("")+'</div><p class="muted">Podcastudbuddet har ændret sig. Minutterne er derfor kontekst, ikke et mål for udviklingen i musiklytning.</p></article>';
+ out+='<article class="panel"><h3>Podcasts og øvrig lyttetid</h3>'+years.filter(d=>d.podcastMinutes!=null).map(d=>'<div class="split-row"><strong>'+d.year+'</strong><div class="split-bar"><span style="width:'+100*(d.minutes-d.podcastMinutes)/d.minutes+'%">'+fmt(d.minutes-d.podcastMinutes)+'</span><span style="width:'+100*d.podcastMinutes/d.minutes+'%">'+fmt(d.podcastMinutes)+'</span></div></div>').join("")+'<p class="muted">Grøn: øvrig lyttetid (samlet minus podcasts). Lilla: podcasts. Forudsætter at podcastminutter indgår i totalen.</p></article>';
+ return out;
 }
-
-function getArtistOccurrences() {
-  const map = new Map();
-
-  archiveData.forEach((yearData) => {
-    yearData.topArtists.forEach((artist, index) => {
-      const key = normalize(getPrimaryArtist(artist));
-
-      if (!map.has(key)) {
-        map.set(key, {
-          name: getPrimaryArtist(artist),
-          years: [],
-          ranks: []
-        });
-      }
-
-      map.get(key).years.push(yearData.year);
-      map.get(key).ranks.push(index + 1);
-    });
-  });
-
-  return Array.from(map.values())
-    .filter((item) => item.years.length > 1)
-    .sort((a, b) => b.years.length - a.years.length || Math.min(...a.ranks) - Math.min(...b.ranks));
+function musicHistory(){
+ return heading("Min musikhistorie","Historiske tilbageblik fra Wrapped 2026 · nyeste først.")+'<div class="history-strip">'+history.map(h=>'<article class="panel history-card"><p class="section-label">'+h[0]+'</p>'+art(h[4],h[5],h[6])+'<h3>'+esc(h[1])+'</h3><strong class="accent">'+esc(h[2])+'</strong><p>'+esc(h[3])+'</p></article>').join("")+'</div><p class="muted">Nedslagene er særlige minder, ikke nødvendigvis årets topplaceringer.</p>';
 }
-
-function getSongOccurrences() {
-  const map = new Map();
-
-  archiveData.forEach((yearData) => {
-    yearData.songs.forEach((song) => {
-      const key = normalize(song.title);
-
-      if (!map.has(key)) {
-        map.set(key, {
-          title: song.title,
-          artist: song.artist,
-          years: [],
-          ranks: []
-        });
-      }
-
-      map.get(key).years.push(yearData.year);
-      map.get(key).ranks.push(song.rank);
-    });
-  });
-
-  return Array.from(map.values())
-    .filter((item) => item.years.length > 1)
-    .sort((a, b) => b.years.length - a.years.length || Math.min(...a.ranks) - Math.min(...b.ranks));
+function fans(){
+ return heading("Fanstatistik","Dokumenterede fanplaceringer · nyeste først.")+archiveData.filter(d=>d.fans?.length).map(d=>'<article class="panel"><h3>'+d.year+'</h3>'+d.fans.map(f=>'<div class="fan-row">'+art("artist",f[0])+'<div><strong>'+esc(f[0])+'</strong><div class="item-subtitle">'+esc(f[2]?"Global fan nr. "+f[2]:f[3]||"")+'</div></div><strong class="accent">Top '+esc(f[1])+'</strong></div>').join("")+(d.podcastFan?'<div class="fan-row">'+art("podcast",d.topPodcast)+'<div><strong>'+esc(d.topPodcast)+'</strong><div class="item-subtitle">'+fmt(d.podcastFan.minutes)+' minutter</div></div><strong class="accent">Top '+d.podcastFan.percent+' %</strong></div>':"")+'</article>').join("")+'<p class="muted">2026: Fanplaceringer for Phlake og Zara Larsson er ikke oplyst i de modtagne billeder.</p>';
 }
-
-function renderRepeats() {
-  const artists = getArtistOccurrences().slice(0, 5);
-  const songs = getSongOccurrences().slice(0, 5);
-
-  document.getElementById("repeatArtists").innerHTML = artists.map((item) => `
-    <article class="repeat-card">
-      <h3>${item.name}</h3>
-      <div class="badges">
-        ${item.years.map((year) => `<span class="badge">${year}</span>`).join("")}
-      </div>
-      <p class="repeat-note">${item.years.length} år i top 5</p>
-    </article>
-  `).join("");
-
-  document.getElementById("repeatSongs").innerHTML = songs.map((item) => `
-    <article class="repeat-card">
-      <h3>${item.title}</h3>
-      <div class="badges">
-        ${item.years.map((year) => `<span class="badge">${year}</span>`).join("")}
-      </div>
-      <p class="repeat-note">${item.artist}</p>
-    </article>
-  `).join("");
+function render(){
+ const d=getYear(selectedYear);
+ $("nav").innerHTML=views.map(([id,label])=>'<button data-view="'+id+'" class="pill '+(tab===id?"active":"")+'" aria-pressed="'+(tab===id)+'">'+label+'</button>').join("");
+ $("yearFilter").hidden=!["overview","lists"].includes(tab);
+ $("yearFilter").innerHTML=archiveData.map(a=>'<button class="pill '+(a.year===selectedYear?"active":"")+'" data-year="'+a.year+'" aria-pressed="'+(a.year===selectedYear)+'">'+a.year+'</button>').join("");
+ $("content").innerHTML=({overview:()=>overview(d),lists:()=>lists(d),development,musicHistory,history:musicHistory,fans}[tab])();
+ hydrate();
 }
-
-function renderCompareControls() {
-  const fromSelect = document.getElementById("fromYear");
-  const toSelect = document.getElementById("toYear");
-  const options = archiveData.map((item) => `<option value="${item.year}">${item.year}</option>`).join("");
-
-  fromSelect.innerHTML = options;
-  toSelect.innerHTML = options;
-
-  fromSelect.value = "2021";
-  toSelect.value = "2025";
-
-  fromSelect.addEventListener("change", renderCompare);
-  toSelect.addEventListener("change", renderCompare);
-}
-
-function renderCompare() {
-  const from = archiveData.find((item) => item.year === Number(document.getElementById("fromYear").value));
-  const to = archiveData.find((item) => item.year === Number(document.getElementById("toYear").value));
-
-  const minuteDiff =
-    typeof from.minutes === "number" && typeof to.minutes === "number"
-      ? to.minutes - from.minutes
-      : null;
-
-  const cards = [
-    {
-      label: "Minutter",
-      main: minuteDiff === null ? "Ikke sammenligneligt" : `${minuteDiff >= 0 ? "+" : ""}${formatNumber(minuteDiff)}`,
-      sub: `${from.year}: ${from.minutes ? formatNumber(from.minutes) : "—"} → ${to.year}: ${to.minutes ? formatNumber(to.minutes) : "—"}`
-    },
-    {
-      label: "#1-kunstner",
-      main: from.topArtist === to.topArtist ? "Uændret" : "Skift",
-      sub: `${from.topArtist || "—"} → ${to.topArtist || "—"}`
-    },
-    {
-      label: "Topsang",
-      main: from.topSong === to.topSong ? "Uændret" : "Skift",
-      sub: `${from.topSong || "—"} → ${to.topSong || "—"}`
-    },
-    {
-      label: "Topgenre",
-      main: (from.topGenre || "—") === (to.topGenre || "—") ? "Uændret" : "Ændret",
-      sub: `${from.topGenre || "—"} → ${to.topGenre || "—"}`
-    }
-  ];
-
-  document.getElementById("compareCards").innerHTML = cards.map((card) => `
-    <article class="compare-card">
-      <span>${card.label}</span>
-      <div class="compare-main">${card.main}</div>
-      <div class="compare-sub">${card.sub}</div>
-    </article>
-  `).join("");
-}
-
-function renderMinutesChart() {
-  const ctx = document.getElementById("minutesChart");
-  const data = archiveData
-    .filter((item) => typeof item.minutes === "number")
-    .sort((a, b) => a.year - b.year);
-
-  if (minutesChart) {
-    minutesChart.destroy();
-  }
-
-  minutesChart = new Chart(ctx, {
-    type: "line",
-    data: {
-      labels: data.map((item) => item.year),
-      datasets: [{
-        label: "Minutter",
-        data: data.map((item) => item.minutes),
-        borderColor: "#1ed760",
-        backgroundColor: "rgba(30, 215, 96, 0.16)",
-        fill: true,
-        tension: 0.35,
-        pointRadius: 6,
-        pointHoverRadius: 9
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        intersect: false,
-        mode: "index"
-      },
-      plugins: {
-        legend: {
-          labels: {
-            color: "rgba(246,255,248,0.72)",
-            boxWidth: 12,
-            boxHeight: 12
-          }
-        },
-        tooltip: {
-          backgroundColor: "#06120c",
-          titleColor: "#fff",
-          bodyColor: "#fff",
-          borderColor: "rgba(30,215,96,0.25)",
-          borderWidth: 1
-        }
-      },
-      scales: {
-        x: {
-          ticks: { color: "rgba(246,255,248,0.6)" },
-          grid: { color: "rgba(255,255,255,0.05)" }
-        },
-        y: {
-          ticks: { color: "rgba(246,255,248,0.6)" },
-          grid: { color: "rgba(255,255,255,0.05)" }
-        }
-      }
-    }
-  });
-}
-
-function setActiveYearButton() {
-  document.querySelectorAll("#yearFilter button").forEach((button) => {
-    button.classList.toggle("active", String(button.dataset.year) === String(selectedYear));
-  });
-}
-
-function setupYearFilter() {
-  document.querySelectorAll("#yearFilter button").forEach((button) => {
-    button.addEventListener("click", () => {
-      if (button.dataset.year === "all") {
-        selectedYear = "all";
-        document.getElementById("years").scrollIntoView({ behavior: "smooth" });
-      } else {
-        selectedYear = Number(button.dataset.year);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-
-      setActiveYearButton();
-      renderAll();
-    });
-  });
-}
-
-function renderAll() {
-  updateOverview();
-  renderTopArtists();
-  renderTopSongs();
-  renderYearCards();
-  renderHeatmap();
-  renderRepeats();
-  renderCompare();
-  renderMinutesChart();
-}
-
-setupYearFilter();
-renderCompareControls();
-renderAll();
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.view){tab=b.dataset.view;render();window.scrollTo({top:0,behavior:"smooth"});}
+ else if(b.dataset.year){selectedYear=Number(b.dataset.year);render();window.scrollTo({top:0,behavior:"smooth"});}
+ else if(b.dataset.category){category=b.dataset.category;render();}
+});
+document.addEventListener("change",e=>{if(e.target.id==="from")compareFrom=Number(e.target.value);else if(e.target.id==="to")compareTo=Number(e.target.value);else return;render();});
+render();
