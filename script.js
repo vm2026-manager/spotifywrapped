@@ -230,43 +230,154 @@ function art(type,title,artist=""){
  if(!["artist","track","album","podcast"].includes(type))return '<div class="cover placeholder" aria-hidden="true">♫</div>';
  return '<div class="'+(type==="artist"?"avatar":"cover")+' artwork" data-kind="'+esc(type)+'" data-title="'+esc(title)+'" data-artist="'+esc(artist)+'" aria-label="'+esc(title)+'">'+esc(initials(title))+'</div>';
 }
-async function lookup(type,title,artist){
- const term=type==="artist"?title:title+" "+artist;
- const entity={artist:"musicArtist",track:"song",album:"album",podcast:"podcast"}[type];
- const key=type+":"+norm(term);
+// Artist photographs from identified profiles or press pages.
+// Keep these as candidates, not as the only possible image source.
+const artistPortraits={
+ "laus høybye":"https://i.scdn.co/image/dd0dbac14e48af879ded57541dad4a14c103bab8",
+ "ida laurberg":"https://unitedstage.dk/uploads/sites/3/2024/09/9872-IDA_Credit-Jeppe-Klausen_03-1-500x500.jpg",
+ "kesi":"https://unitedstage.dk/uploads/sites/3/2023/07/skaermbillede-2024-10-15-kl-130419-500x500.png",
+ "karl william":"https://i.scdn.co/image/ab67616d0000b273e5bffcdf0ca09efe561705a8",
+ "fie laursen":"https://www.thefamouspeople.com/profiles/images/fie-laursen-1.jpg",
+ "octavian":"https://img.redbull.com/images/q_auto%2Cf_auto/redbullcom/2018/05/16/a2686b25-02aa-406a-98fa-a44c34a5cf97/octavian",
+ "francis and the lights":"https://images.equipboard.com/uploads/user/image/182429/francis-and-the-lights.jpg?v=1775473032",
+ "shalom dubas":"https://i.scdn.co/image/ab6761610000e5ebea3563ba586cc82a622748cb",
+ "chris brown":"https://image-cdn-fa.spotifycdn.com/image/ab67616100005174913ab85302df0ddfb77131e9"
+};
+const artistSpotifyIds={
+ "phlake":"7xSP5ABX7IOegINeUtUVay",
+ "laus højbye":"1mNYWaM0ATaeAk3PHqSOSk",
+ "ida laurberg":"03IbEiokQjTDfvdyIYV5D4",
+ "kesi":"2d7AMvzFwh5wUTuqQl3BAE",
+ "shalom dubas":"2ys4tbtUpMQd5eujuaRXSj",
+ "chris brown":"7bXgB6jMjp9ATFy66eO08Z",
+ "vera":"0Nj6EN5mur7EJHl0aZuGP7",
+ "lorde":"163tK9Wjr9P9DmM0AVK7lm",
+ "jaydot":"2Ajn32LIZwSnZF36pFfVdD"
+};
+// Exact page titles for unambiguous musicians; do not guess for generic names.
+const artistWiki={
+ "phlake":["Phlake","Phlake"],"mike posner":["Mike Posner","Mike Posner"],
+ "stig rossen":["Stig Rossen","Stig Rossen"],"khalid":["Khalid (singer)","Khalid (sanger)"],
+ "justin bieber":["Justin Bieber","Justin Bieber"],"frank ocean":["Frank Ocean","Frank Ocean"],
+ "dua lipa":["Dua Lipa","Dua Lipa"],"calvin harris":["Calvin Harris","Calvin Harris"],
+ "drake":["Drake (musician)","Drake (musiker)"],"kygo":["Kygo","Kygo"],
+ "norah jones":["Norah Jones","Norah Jones"],"andreas odbjerg":["Andreas Odbjerg","Andreas Odbjerg"],
+ "zara larsson":["Zara Larsson","Zara Larsson"],"fred again..":["Fred Again","Fred again.."],
+ "laus højbye":["Laus Høybye","Laus Høybye"],"ida laurberg":["Ida Laurberg","Ida Laurberg"],
+ "kesi":["Kesi (rapper)","Kesi (rapper)"],"chris brown":["Chris Brown","Chris Brown (sanger)"],
+ "octavian":["Octavian (rapper)","Octavian (rapper)"],"karl william":["Karl William","Karl William"],
+ "fie laursen":["Fie Laursen","Fie Laursen"],"lorde":["Lorde","Lorde"],
+ "francis and the lights":["Francis and the Lights","Francis and the Lights"]
+};
+// If no portrait can be verified, use a known release from that artist, explicitly labeled as cover artwork.
+const artistReleaseFallback={
+ "mercedes the virus":["Aliens Need Love Too","Phlake, Mercedes the Virus","7dGrVaWYSVblEVltGghbKW"],
+ "zoo børneklub":["Pelle og Kaya","ZOO Børneklub"],
+ "jaydot":["Something Like This","Shalom Dubas, JAYDOT","2yiyS7qyvIQ1lwhucxCDTy",1450218098],
+ "famous yesterday":["Make You","Famous Yesterday",null,1433618284],
+ "moses: andreas":["Gazeller",'Moses: "Andreas"'],
+ "vera":["Antananarivo","Vera"],
+ "wads":["come here","Wads"],
+ "oskar med k":["Release Me","oskar med k"],
+ "shalom dubas":["Something Like This","Shalom Dubas, JAYDOT","2yiyS7qyvIQ1lwhucxCDTy",1450218098]
+};
+const cleanName=s=>norm(s).replace(/[“”"]/g,"").replace(/\s+/g," ");
+const imageURL=s=>{try{const u=new URL(s);return u.protocol==="https:"?u.href:""}catch{return ""}};
+async function jsonRequest(url){
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4500);
+ try{const response=await fetch(url,{signal:controller.signal,credentials:"omit"});if(!response.ok)return null;return await response.json()}catch{return null}finally{clearTimeout(timer)}
+}
+function rememberImage(key,fn){
  if(cache.has(key))return cache.get(key);
- const promise=(async()=>{
-  if(type==="artist"){
-   try{
-    const url="https://da.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+encodeURIComponent(title)+"&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=240&format=json&origin=*";
-    const j=await (await fetch(url)).json();
-    const p=Object.values(j.query?.pages||{}).find(p=>norm(p.title).replace(/\s+\([^)]*\)$/,"")===norm(title));
-    if(p?.thumbnail?.source)return p.thumbnail.source;
-   }catch{}
-   return "";
+ const p=Promise.resolve().then(fn).catch(()=>[]);
+ cache.set(key,p);
+ p.then(v=>{if(!v.length&&cache.get(key)===p)cache.delete(key)});
+ return p;
+}
+async function spotifyImage(kind,id,expected){
+ if(!id)return "";
+ const j=await jsonRequest("https://open.spotify.com/oembed?url="+encodeURIComponent("https://open.spotify.com/"+kind+"/"+id));
+ return j&&(!expected||cleanName(j.title)===cleanName(expected))?imageURL(j.thumbnail_url):"";
+}
+function sameCredit(credit,artist){
+ const a=cleanName(credit),parts=String(artist||"").split(",").map(cleanName).filter(Boolean);
+ if(!parts.length)return true;
+ return parts.some(p=>a===p||a.startsWith(p+" & ")||a.startsWith(p+", ")||a.includes(" & "+p));
+}
+function titleKey(t){return cleanName(t).replace(/\s*-\s*single$/,"").replace(/\s*\(feat\..*?\)$/,"").trim()}
+async function releaseCandidates(type,title,artist,lookupId){
+ const entity={track:"song",album:"album",podcast:"podcast"}[type];
+ const results=[];
+ if(lookupId){
+  const j=await jsonRequest("https://itunes.apple.com/lookup?id="+lookupId+"&country=US");
+  for(const item of j?.results||[])if(titleKey(item.collectionName||item.trackName)===titleKey(title)&&sameCredit(item.artistName,artist)&&item.artworkUrl100)results.push(imageURL(item.artworkUrl100));
+ }
+ for(const country of ["DK","US"]){
+  const j=await jsonRequest("https://itunes.apple.com/search?term="+encodeURIComponent(title+" "+artist)+"&country="+country+"&entity="+entity+"&limit=25");
+  for(const item of j?.results||[]){
+   const name=type==="track"?item.trackName:item.collectionName||item.trackName;
+   if(titleKey(name)===titleKey(title)&&sameCredit(item.artistName,artist)&&item.artworkUrl100)results.push(imageURL(item.artworkUrl100));
   }
-  for(const country of ["DK","US"]){
-   try{
-    const j=await (await fetch("https://itunes.apple.com/search?term="+encodeURIComponent(term)+"&country="+country+"&entity="+entity+"&limit=12")).json();
-    const match=j.results?.find(r=>{
-     const name=type==="track"?r.trackName:r.collectionName||r.trackName;
-     const a=norm(r.artistName),primary=norm(artist.split(",")[0]);
-     const titleMatch=norm(name)===norm(title)||norm(name).replace(/\s*-\s*single$/,"")===norm(title);
-     return titleMatch&&(!primary||a.includes(primary)||primary.includes(a))&&r.artworkUrl100;
-    });
-    if(match)return match.artworkUrl100;
-   }catch{}
+  if(results.some(Boolean))break;
+ }
+ return [...new Set(results.filter(Boolean))];
+}
+async function lookup(type,title,artist){
+ const key=type+":"+cleanName(title)+":"+cleanName(artist);
+ return rememberImage(key,async()=>{
+  if(type!=="artist")return (await releaseCandidates(type,title,artist)).map(src=>({src,cover:false}));
+  const k=cleanName(title),out=[];
+  // Use exact named Wikipedia pages rather than a broad search for artists with common names.
+  const pages=artistWiki[k]||[];
+  const queries=[];
+  if(artistSpotifyIds[k])queries.push(spotifyImage("artist",artistSpotifyIds[k],title));
+  for(let i=0;i<pages.length;i++){
+   const lang=i===0?"en":"da",page=pages[i];
+   queries.push(jsonRequest("https://"+lang+".wikipedia.org/w/api.php?action=query&titles="+encodeURIComponent(page)+"&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json&origin=*").then(j=>imageURL(Object.values(j?.query?.pages||{})[0]?.thumbnail?.source)));
   }
-  return "";
- })();
- cache.set(key,promise);return promise;
+  for(const src of await Promise.all(queries))if(src)out.push({src,cover:false});
+  return out;
+ });
+}
+async function artistCoverCandidates(title){
+ const f=artistReleaseFallback[cleanName(title)];
+ if(!f)return [];
+ return rememberImage("artist-cover:"+cleanName(title),async()=>{
+  const [song,artist,spotifyId,appleId]=f;
+  const srcs=await Promise.all([spotifyImage("track",spotifyId,song),releaseCandidates("track",song,artist,appleId)]);
+  return [...new Set([srcs[0],...srcs[1]].filter(Boolean))].map(src=>({src,cover:true,label:song}));
+ });
+}
+function displayCandidate(el,candidate){
+ return new Promise(resolve=>{
+  if(!candidate?.src||!el.isConnected)return resolve(false);
+  const im=new Image();im.alt="";im.referrerPolicy="no-referrer";im.decoding="async";
+  const timer=setTimeout(()=>finish(false),4500);
+  let settled=false;
+  function finish(ok){
+   if(settled)return;settled=true;clearTimeout(timer);im.onload=im.onerror=null;
+   if(ok&&el.isConnected){
+    el.replaceChildren(im);
+    if(candidate.cover){el.title="Udgivelsescover: "+candidate.label;el.setAttribute("aria-label",el.dataset.title+" – udgivelsescover");}
+   }
+   resolve(ok);
+  }
+  im.onload=()=>finish(im.naturalWidth>1);im.onerror=()=>finish(false);im.src=candidate.src;
+ });
 }
 function hydrate(){
  document.querySelectorAll(".artwork:not([data-loaded])").forEach(async el=>{
-  el.dataset.loaded="1";const {kind,title,artist}=el.dataset;
-  const manual=kind==="artist"?manualImages.artists[norm(title)]:kind==="album"?albumImages[norm(title)]:kind==="track"?manualImages.covers[norm(title)]:null;
-  const show=src=>new Promise(resolve=>{if(!src){resolve(false);return;}const im=new Image();im.alt="";im.referrerPolicy="no-referrer";im.onload=()=>{if(el.isConnected)el.replaceChildren(im);resolve(true)};im.onerror=()=>resolve(false);im.src=src;});
-  if(!(await show(manual))&&el.isConnected)await show(await lookup(kind,title,artist));
+  el.dataset.loaded="1";const {kind,title,artist}=el.dataset,k=cleanName(title);
+  const manual=kind==="artist"?manualImages.artists[k]:kind==="album"?albumImages[k]:kind==="track"?manualImages.covers[k]:null;
+  const first=kind==="artist"?[artistPortraits[k],manual]:[manual];
+  const tried=new Set();
+  async function tryCandidates(items){
+   for(const c of items){if(!el.isConnected)return true;if(!c.src||tried.has(c.src))continue;tried.add(c.src);if(await displayCandidate(el,c))return true}
+   return false;
+  }
+  if(await tryCandidates(first.filter(Boolean).map(src=>({src,cover:false}))))return;
+  if(await tryCandidates(await lookup(kind,title,artist)))return;
+  if(kind==="artist")await tryCandidates(await artistCoverCandidates(title));
  });
 }
 function heading(t,sub=""){return '<div class="page-heading"><h2>'+esc(t)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>'}
